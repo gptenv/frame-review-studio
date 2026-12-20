@@ -1,3 +1,4 @@
+import {paymentFetch} from './payments.mjs';
 const tools = [
   {name:'build_vtt', description:'Create WebVTT captions from timed text cues.', inputSchema:{type:'object',properties:{cues:{type:'array',items:{type:'object',properties:{start:{type:'number'},end:{type:'number'},text:{type:'string'}},required:['start','end','text']}}},required:['cues']}},
   {name:'review_manifest', description:'Validate frame review notes and create a portable review manifest.', inputSchema:{type:'object',properties:{notes:{type:'array',items:{type:'object',properties:{time:{type:'number'},text:{type:'string'}},required:['time','text']}}},required:['notes']}}
@@ -23,8 +24,16 @@ export function manifest(notes) {
     return {time:n.time,text:n.text.trim()};
   }).sort((a,b)=>a.time-b.time)};
 }
-export default {async fetch(request) {
+export function reviewPack(data) {
+  const notes=manifest(data?.notes ?? []);
+  const captions=buildVtt(data?.cues ?? []);
+  const cell=s=>{const safe=/^[\s]*[=+@-]/.test(s) ? "'"+s : s;return `"${safe.replaceAll('"','""')}"`};
+  const csv=['time_seconds,note',...notes.notes.map(n=>`${n.time},${cell(n.text)}`)].join('\n');
+  return {version:1,notes,captions,csv};
+}
+export default {async fetch(request,env={}) {
   const path = new URL(request.url).pathname;
+  if (path.startsWith('/v1/') || path === '/payments') return paymentFetch(request,env,reviewPack);
   if (path === '/' && request.method === 'GET') return new Response(PAGE,{headers:{'content-type':'text/html; charset=utf-8','x-content-type-options':'nosniff'}});
   if (path === '/sample.mp4' && request.method === 'GET') return new Response(Uint8Array.from(atob(SAMPLE),c=>c.charCodeAt(0)),{headers:{'content-type':'video/mp4'}});
   if (path !== '/mcp' || request.method !== 'POST') return new Response('Not found',{status:404});
