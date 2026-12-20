@@ -26,6 +26,7 @@ export function manifest(notes) {
 export default {async fetch(request) {
   const path = new URL(request.url).pathname;
   if (path === '/' && request.method === 'GET') return new Response(PAGE,{headers:{'content-type':'text/html; charset=utf-8','x-content-type-options':'nosniff'}});
+  if (path === '/sample.mp4' && request.method === 'GET') return new Response(Uint8Array.from(atob(SAMPLE),c=>c.charCodeAt(0)),{headers:{'content-type':'video/mp4'}});
   if (path !== '/mcp' || request.method !== 'POST') return new Response('Not found',{status:404});
   let msg;
   try { const body = await request.text(); if (body.length > 262144) return new Response('Too large',{status:413}); msg=JSON.parse(body); }

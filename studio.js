@@ -1,11 +1,13 @@
 const $ = id => document.getElementById(id);
 const video=$('video'), frames=[], cues=[];
-let url;
+let url, sourceName;
 function status(s){$('status').textContent=s}
 function download(blob,name){const a=document.createElement('a');const u=URL.createObjectURL(blob);a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 function time(n){return `${n.toFixed(3)} s`}
 function stamp(n){let m=Math.round(n*1000);return `${String(Math.floor(m/3600000)).padStart(2,'0')}:${String(Math.floor(m/60000)%60).padStart(2,'0')}:${String(Math.floor(m/1000)%60).padStart(2,'0')}.${String(m%1000).padStart(3,'0')}`}
-$('file').onchange=()=>{const f=$('file').files[0];if(!f)return;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);video.src=url;frames.length=0;cues.length=0;renderFrames();renderCues();status('Opening video…')};
+function openVideo(blob,name){if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(blob);sourceName=name;video.src=url;frames.length=0;cues.length=0;renderFrames();renderCues();status('Opening video…')}
+$('file').onchange=()=>{const f=$('file').files[0];if(f)openVideo(f,f.name)};
+$('sample').onclick=async()=>{try{const response=await fetch(new URL('./sample.mp4',location.href));if(!response.ok)throw Error();openVideo(await response.blob(),'sample.mp4')}catch{status('Sample video could not be loaded.')}};
 video.onloadeddata=()=>{for(const id of ['capture','back','forward'])$(id).disabled=false;status(`${video.videoWidth} × ${video.videoHeight} · ${time(video.duration)}`)};
 video.onerror=()=>status('This browser cannot decode that video. Try another format.');
 $('back').onclick=()=>video.currentTime=Math.max(0,video.currentTime-1);
@@ -16,5 +18,5 @@ $('playhead').onclick=()=>{$('cueStart').value=video.currentTime.toFixed(3);$('c
 function renderCues(){$('cueList').replaceChildren();cues.forEach((c,i)=>{const p=document.createElement('p');p.textContent=`${time(c.start)} – ${time(c.end)} · ${c.text} `;const b=document.createElement('button');b.className='secondary';b.textContent='Remove';b.onclick=()=>{cues.splice(i,1);renderCues()};p.append(b);$('cueList').append(p)});$('vtt').disabled=!cues.length}
 $('addCue').onclick=()=>{const start=Number($('cueStart').value),end=Number($('cueEnd').value),text=$('cueText').value.trim();if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||!text){status('Enter valid times and caption text.');return}cues.push({start,end,text});cues.sort((a,b)=>a.start-b.start);$('cueText').value='';renderCues();status('Caption added')};
 $('vtt').onclick=()=>{const escape=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n\s*\n/g,'\n');const body='WEBVTT\n\n'+cues.map((c,i)=>`${i+1}\n${stamp(c.start)} --> ${stamp(c.end)}\n${escape(c.text)}\n`).join('\n');download(new Blob([body],{type:'text/vtt'}),'captions.vtt')};
-$('json').onclick=()=>download(new Blob([JSON.stringify({version:1,source:$('file').files[0]?.name,notes:frames.map(({time,note})=>({time,text:note}))},null,2)],{type:'application/json'}),'review-notes.json');
+$('json').onclick=()=>download(new Blob([JSON.stringify({version:1,source:sourceName,notes:frames.map(({time,note})=>({time,text:note}))},null,2)],{type:'application/json'}),'review-notes.json');
 $('sheet').onclick=async()=>{const w=320,h=225,cols=Math.min(3,frames.length),canvas=document.createElement('canvas');canvas.width=w*cols;canvas.height=h*Math.ceil(frames.length/cols);const ctx=canvas.getContext('2d');ctx.fillStyle='#101622';ctx.fillRect(0,0,canvas.width,canvas.height);for(let i=0;i<frames.length;i++){const f=frames[i],img=new Image();img.src=f.image;await img.decode();const x=i%cols*w,y=Math.floor(i/cols)*h,scale=Math.min((w-12)/img.width,180/img.height);ctx.drawImage(img,x+6,y+6,img.width*scale,img.height*scale);ctx.fillStyle='#e9edf6';ctx.font='14px system-ui';ctx.fillText(`${time(f.time)} ${f.note}`,x+6,y+205,w-12)}canvas.toBlob(b=>{if(b)download(b,'contact-sheet.png')},'image/png')};
