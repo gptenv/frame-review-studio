@@ -18,7 +18,7 @@ POST JSON-RPC requests to `/mcp`. The server supports initialization, tool disco
 
 ## Paid exports
 
-The browser workspace and the two MCP tools are free. The Worker also offers a US$3 review export containing WebVTT, JSON notes, and a spreadsheet CSV. `GET /payments` describes payment options.
+The browser workspace and the two MCP tools are free. The Worker also offers a US$3 review export containing WebVTT, JSON notes, a spreadsheet CSV, a caption synchronized timeline and an HTML report. The report identifies overlapping caption cues. `GET /payments` describes payment options.
 
 Send `POST /v1/review-pack` with a JSON object containing `notes` and `cues` arrays. The endpoint uses x402 USDC on Base. For Stripe, send the same JSON to `POST /v1/checkout`, open the returned checkout URL, then send the original JSON to `POST /v1/stripe-review-pack` with the returned session ID in the `stripe-checkout-session` header. Delivery verifies the paid session, amount, currency, product and report hash with Stripe. Configure `STRIPE_SECRET_KEY` for the intended Stripe account before enabling checkout.
 

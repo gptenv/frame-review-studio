@@ -11,7 +11,7 @@ export function buildVtt(cues) {
   if (!Array.isArray(cues) || cues.length > 1000) throw Error('Expected at most 1000 cues');
   let last = -1;
   return 'WEBVTT\n\n' + cues.map((c,i)=>{
-    if (!Number.isFinite(c.start) || !Number.isFinite(c.end) || c.start < 0 || c.end <= c.start || c.start < last || typeof c.text !== 'string' || !c.text.trim()) throw Error('Invalid or unsorted cue');
+    if (!Number.isFinite(c.start) || !Number.isFinite(c.end) || c.start < 0 || c.end > 604800 || c.end <= c.start || c.start < last || typeof c.text !== 'string' || !c.text.trim() || c.text.length > 4096) throw Error('Invalid or unsorted cue');
     last = c.start;
     const safe = c.text.trim().replace(/\r?\n\s*\r?\n/g,'\n').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     return `${i+1}\n${timestamp(c.start)} --> ${timestamp(c.end)}\n${safe}\n`;
@@ -20,16 +20,30 @@ export function buildVtt(cues) {
 export function manifest(notes) {
   if (!Array.isArray(notes) || notes.length > 1000) throw Error('Expected at most 1000 notes');
   return {version:1,notes:notes.map(n=>{
-    if (!Number.isFinite(n.time) || n.time < 0 || typeof n.text !== 'string' || !n.text.trim()) throw Error('Invalid note');
+    if (!Number.isFinite(n.time) || n.time < 0 || n.time > 604800 || typeof n.text !== 'string' || !n.text.trim() || n.text.length > 4096) throw Error('Invalid note');
     return {time:n.time,text:n.text.trim()};
   }).sort((a,b)=>a.time-b.time)};
 }
 export function reviewPack(data) {
   const notes=manifest(data?.notes ?? []);
-  const captions=buildVtt(data?.cues ?? []);
+  const cues=data?.cues ?? [];
+  const captions=buildVtt(cues);
   const cell=s=>{const safe=/^[\s]*[=+@-]/.test(s) ? "'"+s : s;return `"${safe.replaceAll('"','""')}"`};
   const csv=['time_seconds,note',...notes.notes.map(n=>`${n.time},${cell(n.text)}`)].join('\n');
-  return {version:1,notes,captions,csv};
+  const timeline=[];let cursor=0,active=[];
+  for(const note of notes.notes){
+    while(cursor<cues.length && cues[cursor].start<=note.time)active.push(cues[cursor++]);
+    active=active.filter(c=>c.end>note.time);
+    timeline.push({...note,activeCueCount:active.length,captions:active.slice(0,8).map(c=>c.text)});
+  }
+  const overlaps=[];let latestEnd=-1;
+  for(const [index,cue] of cues.entries()){
+    if(cue.start<latestEnd)overlaps.push(index+1);
+    latestEnd=Math.max(latestEnd,cue.end);
+  }
+  const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+  const html='<!doctype html><meta charset="utf-8"><title>Video review report</title><h1>Video review report</h1>'+timeline.map(n=>`<section><h2>${timestamp(n.time)}</h2><p>${escape(n.text)}</p><p>Active captions (${n.activeCueCount})</p><ul>${n.captions.map(c=>`<li>${escape(c)}</li>`).join('')}</ul></section>`).join('')+`<p>Overlapping caption cues: ${overlaps.join(', ') || 'none'}</p>`;
+  return {version:1,notes,captions,csv,timeline,captionOverlaps:overlaps,html};
 }
 export default {async fetch(request,env={}) {
   const path = new URL(request.url).pathname;

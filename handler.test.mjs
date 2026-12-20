@@ -21,6 +21,9 @@ test('review export protects spreadsheet cells and validates input',()=>{
   assert.match(pack.csv,/"'=1\+1"/);
   assert.match(pack.captions,/^WEBVTT/);
   assert.throws(()=>reviewPack({notes:[{time:-1,text:'bad'}]}));
+  const aligned=reviewPack({notes:[{time:2,text:'review'}],cues:[{start:1,end:3,text:'one'},{start:2,end:4,text:'two'}]});
+  assert.deepEqual(aligned.timeline[0].captions,['one','two']);
+  assert.deepEqual(aligned.captionOverlaps,[2]);
 });
 test('Stripe delivery requires a matching paid session',async()=>{
   const original=globalThis.fetch;let hash;
